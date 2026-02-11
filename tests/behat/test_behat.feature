@@ -25,7 +25,6 @@ Feature: Adding and configuring Content Creation blocks
     And the following "course enrolments" exist:
       | user     | course | role           |
       | teacher1 | C1     | editingteacher |
-      | teacher1 | TC1    | editingteacher |
       | student1 | C1     | student        |
     When I log in as "admin"
     And I navigate to "Plugins > Blocks > Module Library" in site administration
