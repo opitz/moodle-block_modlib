@@ -115,7 +115,7 @@ function install_section(int $targetsid, int $templatesid):string {
     require_once($CFG->libdir . '/filelib.php');
 
     // For this we need to keep empty directories on backup - and will revert it to it's original setting after.
-    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup;
+    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup ?? null;
     $CFG->keeptempdirectoriesonbackup = true;
 
     // Get the section after which the new section will be installed.
@@ -205,7 +205,7 @@ function install_module(int $sectionid, int $cmid, string $type):string {
     // Get course from sectionid.
     $courseid = $DB->get_field('course_sections', 'course', array('id' => $sectionid));
     $course = $DB->get_record('course', array('id' => $courseid));
-    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup;
+    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup ?? null;
     $CFG->keeptempdirectoriesonbackup = true;
 
     // Backup the activity.
