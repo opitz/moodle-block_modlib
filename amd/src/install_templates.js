@@ -125,6 +125,7 @@ define(['jquery', 'core/config', 'core/str', 'core/modal_factory', 'core/modal_e
                     url: execUrl,
                     type: "POST",
                     data: {
+                        'blockinstanceid': $('.block_modlib').data('instance-id'),
                         'sectionid': data.sectionid,
                         'type': data.type,
                         'payload': data.payload,

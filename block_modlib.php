@@ -162,9 +162,9 @@ class block_modlib extends block_base {
                 $o .= html_writer::tag('td', '&nbsp;');
                 $o .= html_writer::tag('td', '<input type="checkbox" class="template_module" sid="' .
                     $section->id.'" value="' . $module->id . '" cmid ="'.$rawmod->id . '" module_type ="' .
-                    $moduletype->name.'" name="' . $module->name . '"> ');
-                $o .= html_writer::tag('td', '<b>' . ucfirst($moduletype->name) . '</b>: '.
-                    $module->name, array());
+                    $moduletype->name.'" name="' . $module->name . '" id="template_module_cmid' . $rawmod->id .'"> ');
+                $o .= html_writer::tag('td', '<label for="template_module_cmid' . $rawmod->id .'"><b>' . ucfirst($moduletype->name) . '</b>: '.
+                    $module->name . '</label>', array());
                 $o .= html_writer::end_tag('tr');
             }
         }

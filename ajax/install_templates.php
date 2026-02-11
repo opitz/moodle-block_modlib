@@ -30,16 +30,20 @@ require_sesskey();
 
 $sectionid = required_param('sectionid', PARAM_INT);
 $type = required_param('type', PARAM_ALPHANUM);
+$blockinstanceid = required_param('blockinstanceid', PARAM_INT);
+
+$blockrecord = $DB->get_record('block_instances', array('id' => $blockinstanceid, 'blockname' => 'modlib'));
+$block_instance = block_instance('modlib', $blockrecord);
 
 if ($type == 'sections') {
     try {
-        echo install_sections($sectionid, $_POST['payload']);
+        echo install_sections($sectionid, $block_instance, $_POST['payload']);
     } catch (coding_exception | dml_exception | restore_controller_exception $e) {
         throw new Exception($e->getMessage());
     }
 } else {
     try {
-        echo install_modules($sectionid, $_POST['payload']);
+        echo install_modules($sectionid, $block_instance, $_POST['payload']);
     } catch (base_plan_exception | base_setting_exception | coding_exception | dml_exception | restore_controller_exception |
     moodle_exception $e) {
         throw new Exception($e->getMessage());
@@ -50,16 +54,17 @@ if ($type == 'sections') {
  * Install the selected section(s).
  *
  * @param int $sectionid The ID of the section after the new section(s) will be installed.
+ * @param block_base $block_instance The block instance making the AJAX call.
  * @param array $sections The array of sections to install.
  * @return string
  * @throws coding_exception
  * @throws dml_exception
  * @throws restore_controller_exception
  */
-function install_sections (int $sectionid, array $sections):string {
+function install_sections (int $sectionid, block_base $block_instance, array $sections):string {
     if (is_array($sections)) {
         foreach ($sections as $section) {
-            install_section($sectionid, $section['id']);
+            install_section($sectionid, $block_instance, $section['id']);
         }
         if (count($sections) === 1) {
             return get_string('section_installed', 'block_modlib');
@@ -74,6 +79,7 @@ function install_sections (int $sectionid, array $sections):string {
  * Install the selected module(s) into the section.
  *
  * @param int $sectionid The ID if the section to install to.
+ * @param block_base $block_instance The block instance making the AJAX call.
  * @param array $modules The array of modules to install.
  * @return string
  * @throws base_plan_exception
@@ -83,10 +89,10 @@ function install_sections (int $sectionid, array $sections):string {
  * @throws moodle_exception
  * @throws restore_controller_exception
  */
-function install_modules (int $sectionid, array $modules):string {
+function install_modules (int $sectionid, block_base $block_instance, array $modules):string {
     if (is_array($modules)) {
         foreach ($modules as $module) {
-            install_module($sectionid, $module['cmid'], $module['type']);
+            install_module($sectionid, $block_instance, $module['cmid'], $module['type']);
         }
         if (count($modules) === 1) {
             return get_string('module_installed', 'block_modlib');
@@ -101,13 +107,14 @@ function install_modules (int $sectionid, array $modules):string {
  * Install the section.
  *
  * @param int $targetsid The ID of the target section.
+ * @param block_base $block_instance The block instance making the AJAX call.
  * @param int $templatesid The ID of the template section.
  * @return string
  * @throws coding_exception
  * @throws dml_exception
  * @throws restore_controller_exception
  */
-function install_section(int $targetsid, int $templatesid):string {
+function install_section(int $targetsid, block_base $block_instance, int $templatesid):string {
     global $CFG, $DB, $USER;
 
     require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
@@ -115,7 +122,7 @@ function install_section(int $targetsid, int $templatesid):string {
     require_once($CFG->libdir . '/filelib.php');
 
     // For this we need to keep empty directories on backup - and will revert it to it's original setting after.
-    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup;
+    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup ?? null;
     $CFG->keeptempdirectoriesonbackup = true;
 
     // Get the section after which the new section will be installed.
@@ -124,9 +131,13 @@ function install_section(int $targetsid, int $templatesid):string {
     $course = $DB->get_record('course', array('id' => $insertaftersection->course));
     $coursesections = $DB->get_records('course_sections', array('course' => $course->id));
 
+    if ($templatesection->course !== $block_instance->config->template_course) {
+        throw new Exception('Source course does not match config');
+    }
+
     // Step 1: Backup the section modules.
     $bc = new backup_controller(backup::TYPE_1SECTION, $templatesid, backup::FORMAT_MOODLE,
-        backup::INTERACTIVE_NO, backup::MODE_SAMESITE, $USER->id);
+        backup::INTERACTIVE_NO, backup::MODE_SAMESITE, get_admin()->id);
 
     $backupid       = $bc->get_backupid();
 
@@ -185,6 +196,7 @@ function install_section(int $targetsid, int $templatesid):string {
  * Install the module.
  *
  * @param int $sectionid
+ * @param block_base $block_instance The block instance making the AJAX call.
  * @param int $cmid
  * @param string $type
  * @return string
@@ -195,7 +207,7 @@ function install_section(int $targetsid, int $templatesid):string {
  * @throws moodle_exception
  * @throws restore_controller_exception
  */
-function install_module(int $sectionid, int $cmid, string $type):string {
+function install_module(int $sectionid, block_base $block_instance, int $cmid, string $type):string {
     global $CFG, $DB, $USER;
 
     require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
@@ -205,12 +217,17 @@ function install_module(int $sectionid, int $cmid, string $type):string {
     // Get course from sectionid.
     $courseid = $DB->get_field('course_sections', 'course', array('id' => $sectionid));
     $course = $DB->get_record('course', array('id' => $courseid));
-    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup;
+    $keeptempdirectoriesonbackup = $CFG->keeptempdirectoriesonbackup ?? null;
     $CFG->keeptempdirectoriesonbackup = true;
 
     // Backup the activity.
+    $oldcm = get_coursemodule_from_id($type, $cmid);
+    if ($oldcm->course !== $block_instance->config->template_course) {
+        throw new Exception('Source course does not match config');
+    }
+
     $bc = new backup_controller(backup::TYPE_1ACTIVITY, $cmid, backup::FORMAT_MOODLE,
-        backup::INTERACTIVE_NO, backup::MODE_GENERAL, $USER->id);
+        backup::INTERACTIVE_NO, backup::MODE_GENERAL, get_admin()->id);
 
     $backupid       = $bc->get_backupid();
     $backupbasepath = $bc->get_plan()->get_basepath();
